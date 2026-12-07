@@ -15,10 +15,18 @@ accounts, no ads, no analytics.
 
 ## Preview
 
-The home-screen widgets — a compact **"On now"** pill and a **3×4 favorites** grid,
-both showing only Amazon-confirmed state:
+**Home-screen widgets** — a compact "On now" pill and a 3×4 favorites grid, both
+showing only Amazon-confirmed state:
 
 ![Smart Home Tiles home-screen widgets](docs/preview-widgets.png)
+
+**In the app** — sign in with Amazon, add your widgets, and move your setup
+between installs:
+
+| Sign in | Amazon sign-in |
+|:---:|:---:|
+| ![Sign in](docs/screen.png) | ![Amazon sign-in](docs/screen1.png) |
+| ![Widgets & backup](docs/screen2.png) | ![Diagnostics](docs/screen3.png) |
 
 ## Features
 
