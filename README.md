@@ -13,6 +13,13 @@ accounts, no ads, no analytics.
 > risk, and be aware that automated access to consumer accounts may conflict with
 > Amazon's terms of service.
 
+## Preview
+
+The home-screen widgets — a compact **"On now"** pill and a **3×4 favorites** grid,
+both showing only Amazon-confirmed state:
+
+![Smart Home Tiles home-screen widgets](docs/preview-widgets.png)
+
 ## Features
 
 - **Favorites dashboard** — your favorite lights, switches, plugs, and fans in one
