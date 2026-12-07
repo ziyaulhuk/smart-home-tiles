@@ -43,7 +43,16 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - uses: android-actions/setup-android@v3
+      # The runner image ships the Android SDK at $ANDROID_HOME (with
+      # cmdline-tools). Accept the licenses and install the exact packages
+      # the build needs. (android-actions/setup-android@v3 is broken: it
+      # tries to install the long-removed "tools" package.)
+      - name: Prepare Android SDK
+        run: |
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMGR" ] || SDKMGR="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses > /dev/null
+          "$SDKMGR" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
 
