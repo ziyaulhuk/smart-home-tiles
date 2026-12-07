@@ -59,6 +59,7 @@ data class UiState(
     val expandedDevice: String? = null,
     val lastUpdatedEpochMs: Long = 0,
     val updateAvailable: UpdateChecker.UpdateInfo? = null,
+    val updateCheckMessage: String? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -609,28 +610,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val updatePrefs = getApplication<Application>()
         .getSharedPreferences("update_checker", android.content.Context.MODE_PRIVATE)
 
+    /** "Later" is a cooldown, not a permanent dismissal: remind again after this. */
+    private val updateReminderIntervalMs = 24 * 60 * 60 * 1000L
+
     /**
      * Asks GitHub whether a newer versioned release exists. Runs once per app
-     * launch; failures are silent. A version the user already dismissed is
-     * not shown again.
+     * launch; failures are silent. A version the user dismissed is offered
+     * again after [updateReminderIntervalMs] so the update isn't forgotten.
      */
     fun checkForUpdates() {
         if (_state.value.updateAvailable != null) return
         viewModelScope.launch {
             val update = UpdateChecker.checkForUpdate() ?: return@launch
             val dismissed = updatePrefs.getString("dismissed_version", null)
-            if (update.version == dismissed) return@launch
+            val dismissedAt = updatePrefs.getLong("dismissed_at", 0L)
+            val inCooldown = update.version == dismissed &&
+                System.currentTimeMillis() - dismissedAt < updateReminderIntervalMs
+            if (inCooldown) return@launch
             log("UPDATE", "New version available: ${update.version}")
             _state.update { it.copy(updateAvailable = update) }
         }
     }
 
-    /** Dismisses the update prompt; the same version won't be offered again. */
+    /**
+     * Dismisses the update prompt. The same version is offered again after
+     * [updateReminderIntervalMs] — "Later" delays the reminder, it doesn't
+     * kill it.
+     */
     fun dismissUpdate() {
         _state.value.updateAvailable?.let {
-            updatePrefs.edit().putString("dismissed_version", it.version).apply()
+            updatePrefs.edit()
+                .putString("dismissed_version", it.version)
+                .putLong("dismissed_at", System.currentTimeMillis())
+                .apply()
         }
         _state.update { it.copy(updateAvailable = null) }
+    }
+
+    /**
+     * Manual check from Settings: always offers an available update (no
+     * cooldown), and reports "up to date" through [UiState.updateCheckMessage].
+     */
+    fun manualUpdateCheck() {
+        viewModelScope.launch {
+            _state.update { it.copy(updateCheckMessage = "Checking for updates…") }
+            val update = UpdateChecker.checkForUpdate()
+            if (update == null) {
+                _state.update {
+                    it.copy(
+                        updateCheckMessage = "You're up to date (v${BuildConfig.VERSION_NAME}).",
+                        updateAvailable = null,
+                    )
+                }
+            } else {
+                _state.update { it.copy(updateCheckMessage = null, updateAvailable = update) }
+            }
+        }
+    }
+
+    fun clearUpdateCheckMessage() {
+        _state.update { it.copy(updateCheckMessage = null) }
     }
 
     fun clearLogs() {

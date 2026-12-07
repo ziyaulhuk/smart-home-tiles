@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,14 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var userAgent by remember(state.userAgent) { mutableStateOf(state.userAgent) }
+
+    // Surface the manual update-check result as a toast, then clear it.
+    LaunchedEffect(state.updateCheckMessage) {
+        state.updateCheckMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            viewModel.clearUpdateCheckMessage()
+        }
+    }
 
     // Backup & restore
     var exportPassword by remember { mutableStateOf("") }
@@ -538,6 +547,19 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                             "distribution requires a separate legal and policy review.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.manualUpdateCheck() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Check for updates")
+                    }
                 }
             }
         }
