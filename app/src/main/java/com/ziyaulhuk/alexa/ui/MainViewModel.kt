@@ -15,6 +15,7 @@ import com.ziyaulhuk.alexa.auth.AlexaSession
 import com.ziyaulhuk.alexa.auth.Secrets
 import com.ziyaulhuk.alexa.auth.SecureSessionStore
 import com.ziyaulhuk.alexa.backup.BackupManager
+import com.ziyaulhuk.alexa.update.UpdateChecker
 import com.ziyaulhuk.alexa.widget.WidgetData
 import com.ziyaulhuk.alexa.widget.WidgetRepository
 import com.ziyaulhuk.alexa.widget.WidgetScheduler
@@ -57,6 +58,7 @@ data class UiState(
     val userAgent: String = "",
     val expandedDevice: String? = null,
     val lastUpdatedEpochMs: Long = 0,
+    val updateAvailable: UpdateChecker.UpdateInfo? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -88,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshDevices()
         }
+        checkForUpdates()
     }
 
     fun selectMarketplace(marketplace: AlexaMarketplace) {
@@ -599,6 +602,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             else -> result
         }
+    }
+
+    // ---- Update checking -------------------------------------------------
+
+    private val updatePrefs = getApplication<Application>()
+        .getSharedPreferences("update_checker", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * Asks GitHub whether a newer versioned release exists. Runs once per app
+     * launch; failures are silent. A version the user already dismissed is
+     * not shown again.
+     */
+    fun checkForUpdates() {
+        if (_state.value.updateAvailable != null) return
+        viewModelScope.launch {
+            val update = UpdateChecker.checkForUpdate() ?: return@launch
+            val dismissed = updatePrefs.getString("dismissed_version", null)
+            if (update.version == dismissed) return@launch
+            log("UPDATE", "New version available: ${update.version}")
+            _state.update { it.copy(updateAvailable = update) }
+        }
+    }
+
+    /** Dismisses the update prompt; the same version won't be offered again. */
+    fun dismissUpdate() {
+        _state.value.updateAvailable?.let {
+            updatePrefs.edit().putString("dismissed_version", it.version).apply()
+        }
+        _state.update { it.copy(updateAvailable = null) }
     }
 
     fun clearLogs() {

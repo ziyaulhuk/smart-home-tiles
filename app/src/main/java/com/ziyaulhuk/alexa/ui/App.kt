@@ -12,11 +12,13 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ziyaulhuk.alexa.BuildConfig
 import com.ziyaulhuk.alexa.auth.LoginWebViewActivity
 
 private const val ROUTE_HOME = "home"
@@ -51,6 +54,40 @@ fun AlexaHomeApp(viewModel: MainViewModel = viewModel()) {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) viewModel.onLoginComplete()
+    }
+
+    state.updateAvailable?.let { update ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdate() },
+            title = { Text("Update available") },
+            text = {
+                Text(
+                    "Version ${update.version} of Smart Home Tiles is available. " +
+                        "You're running ${BuildConfig.VERSION_NAME}.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(update.downloadUrl),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    Text("Download")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdate() }) {
+                    Text("Later")
+                }
+            },
+        )
     }
 
     if (state.session == null) {
