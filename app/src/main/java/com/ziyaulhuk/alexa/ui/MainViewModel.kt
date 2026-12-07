@@ -14,6 +14,8 @@ import com.ziyaulhuk.alexa.api.FeatureCommand
 import com.ziyaulhuk.alexa.auth.AlexaSession
 import com.ziyaulhuk.alexa.auth.Secrets
 import com.ziyaulhuk.alexa.auth.SecureSessionStore
+import com.ziyaulhuk.alexa.backup.BackupManager
+import com.ziyaulhuk.alexa.widget.WidgetData
 import com.ziyaulhuk.alexa.widget.WidgetRepository
 import com.ziyaulhuk.alexa.widget.WidgetScheduler
 import java.time.Instant
@@ -550,6 +552,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         log("SETTINGS", "API user agent set to: $effective")
+    }
+
+    /**
+     * Builds the password-protected backup file content: session, favorites
+     * and the user-agent override. Returns null when not signed in.
+     */
+    suspend fun exportBackup(password: String): String? {
+        val session = api.currentSession() ?: return null
+        val data = runCatching { widgetRepository.load() }.getOrNull()?.data ?: WidgetData()
+        return BackupManager.export(session, data, api.currentUserAgent(), password)
+    }
+
+    /**
+     * Restores a backup file. The backup must belong to the currently signed-in
+     * Amazon account; on success the session is re-encrypted for this install
+     * (which is what makes it work across debug/release signing keys), the
+     * favorites and user-agent override are written back, and devices refresh.
+     */
+    suspend fun restoreBackup(fileText: String, password: String): BackupManager.RestoreResult {
+        val current = api.currentSession()
+            ?: return BackupManager.RestoreResult.Failed(
+                "Not signed in. Sign in to the matching Amazon account first, then restore.",
+            )
+        return when (val result = BackupManager.restore(fileText, password, current)) {
+            is BackupManager.RestoreResult.Ok -> {
+                if (!api.restoreSession(result.session)) {
+                    return BackupManager.RestoreResult.Failed(
+                        "The session could not be re-encrypted for this install (Keystore error).",
+                    )
+                }
+                api.setUserAgentOverride(result.userAgentOverride)
+                widgetRepository.restoreWidgetData(result.widgetData)
+                _state.update {
+                    it.copy(
+                        session = result.session,
+                        marketplace = result.session.marketplace,
+                        userAgent = api.currentUserAgent(),
+                        status = "Backup restored. Refreshing devices…",
+                    )
+                }
+                log("BACKUP", "Backup restored; session re-encrypted for this install")
+                refreshDevices()
+                result
+            }
+
+            else -> result
+        }
     }
 
     fun clearLogs() {

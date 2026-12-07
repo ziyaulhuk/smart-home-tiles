@@ -68,6 +68,17 @@ class AlexaApi(
         store.clear()
     }
 
+    /**
+     * Stores [session] under this build's Keystore key and activates it.
+     * Used by backup restore: the session arrives decrypted from a password
+     * file (which may have been made by a different signing key, e.g. debug
+     * vs release) and is re-encrypted for the current install.
+     */
+    fun restoreSession(session: AlexaSession): Boolean {
+        if (!store.save(session)) return false
+        return reloadSession() != null
+    }
+
     fun currentUserAgent(): String =
         settings.getString(KEY_USER_AGENT, null)?.takeIf { it.isNotBlank() }
             ?: AlexaAuthConstants.API_USER_AGENT

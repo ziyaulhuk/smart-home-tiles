@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +47,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ziyaulhuk.alexa.BuildConfig
+import com.ziyaulhuk.alexa.backup.BackupManager
 import com.ziyaulhuk.alexa.widget.FavoritesWidgetReceiver
 import com.ziyaulhuk.alexa.widget.OnNowWidgetReceiver
 import kotlinx.coroutines.launch
@@ -62,6 +68,59 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var userAgent by remember(state.userAgent) { mutableStateOf(state.userAgent) }
+
+    // Backup & restore
+    var exportPassword by remember { mutableStateOf("") }
+    var importPassword by remember { mutableStateOf("") }
+    var importFile by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    var backupMessageIsError by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val content = viewModel.exportBackup(exportPassword)
+            if (content == null) {
+                backupMessage = "Not signed in — nothing to export."
+                backupMessageIsError = true
+            } else {
+                val written = runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(content.toByteArray(Charsets.UTF_8))
+                    }
+                }.isSuccess
+                backupMessage = if (written) {
+                    "Backup written. Keep the file and the password together — both are needed to restore."
+                } else {
+                    "Could not write the backup file."
+                }
+                backupMessageIsError = !written
+                exportPassword = ""
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val selected = runCatching {
+            val text = context.contentResolver.openInputStream(uri)
+                ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: return@runCatching null
+            (uri.lastPathSegment ?: "backup file") to text
+        }.getOrNull()
+        if (selected == null) {
+            backupMessage = "Could not read the selected file."
+            backupMessageIsError = true
+        } else {
+            importFile = selected
+            backupMessage = "Selected ${selected.first}. Enter the backup password and tap Restore."
+            backupMessageIsError = false
+        }
+    }
 
     val diagnosticsSummary = buildString {
         appendLine("Smart Home Tiles diagnostics")
@@ -167,6 +226,135 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                         receiverClass = OnNowWidgetReceiver::class.java,
                         context = context,
                     )
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Backup & restore", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Move your session, favorites and settings between installs — " +
+                            "for example when switching between debug and release builds. " +
+                            "The file is encrypted with your password and bound to your " +
+                            "Amazon account: it only restores into the same account.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Text("Export", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = exportPassword,
+                        onValueChange = { exportPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Backup password") },
+                        supportingText = {
+                            Text("Encrypts the backup. You will need it to restore.")
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { exportLauncher.launch("smart-home-tiles-backup.json") },
+                        enabled = state.session != null && exportPassword.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Export backup")
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(16.dp))
+
+                    Text("Import", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Choose backup file")
+                    }
+                    if (importFile != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Selected: ${importFile?.first}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = importPassword,
+                        onValueChange = { importPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Backup password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val (name, text) = importFile ?: return@launch
+                                val result = viewModel.restoreBackup(text, importPassword)
+                                when (result) {
+                                    is BackupManager.RestoreResult.Ok -> {
+                                        backupMessage = "Backup restored: " +
+                                            "${result.widgetData.devices.size} favorites, " +
+                                            "session active for this install."
+                                        backupMessageIsError = false
+                                        importPassword = ""
+                                        importFile = null
+                                    }
+
+                                    is BackupManager.RestoreResult.AccountMismatch -> {
+                                        backupMessage =
+                                            "This backup belongs to a different Amazon " +
+                                                "account. Sign in to the matching account " +
+                                                "and try again."
+                                        backupMessageIsError = true
+                                    }
+
+                                    is BackupManager.RestoreResult.Failed -> {
+                                        backupMessage = result.reason
+                                        backupMessageIsError = true
+                                    }
+                                }
+                            }
+                        },
+                        enabled = state.session != null &&
+                            importFile != null && importPassword.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Restore backup")
+                    }
+
+                    backupMessage?.let { message ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (backupMessageIsError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
                 }
             }
         }

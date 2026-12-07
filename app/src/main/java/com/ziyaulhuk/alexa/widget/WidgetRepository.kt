@@ -60,6 +60,16 @@ class WidgetRepository(context: Context) {
         updateWidgets()
     }
 
+    /**
+     * Replace the stored widget data wholesale (backup restore). The stored
+     * last-confirmed states come from the backup, so no network call is made;
+     * the widget is redrawn and the next scheduled refresh re-confirms state.
+     */
+    suspend fun restoreWidgetData(data: WidgetData) {
+        store.update { data }
+        updateWidgets()
+    }
+
     suspend fun setFavorite(endpoint: Endpoint, favorite: Boolean) {
         val id = endpoint.id ?: return
         val updated = store.update { data ->
