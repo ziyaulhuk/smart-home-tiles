@@ -593,6 +593,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         session = result.session,
                         marketplace = result.session.marketplace,
                         userAgent = api.currentUserAgent(),
+                        // The UI star state must be refreshed in place too,
+                        // otherwise favorites only appear after a restart.
+                        favorites = result.widgetData.favoriteIdList,
                         status = "Backup restored. Refreshing devices…",
                     )
                 }
