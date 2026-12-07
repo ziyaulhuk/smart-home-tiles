@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0B3D2E</color>
+
+    <!--
+        iOS widget palette. The iPhone Alexa widget uses fixed colors that do
+        not adapt to the theme, so these are hard-coded on purpose.
+
+        Tile backgrounds are semi-transparent: the wallpaper shows through a
+        little, and the nearly-opaque light "on" tile reads as highlighted
+        against the darker, more see-through "off" tiles.
+
+        They must be resources: Glance's RemoteViews translator only accepts
+        its own Fixed/Resource/DayNight ColorProvider implementations, and the
+        public factory for them is ColorProvider(resId) — the only ColorProvider
+        constructor an app module can call.
+    -->
+    <color name="ios_tile_on_background">#EEF2F2F7</color>
+    <color name="ios_tile_on_content">#FF1C1C1E</color>
+    <color name="ios_tile_off_background">#8C3A3A3C</color>
+    <color name="ios_tile_off_content">#FFEBEBF5</color>
+    <color name="ios_footer_text">#C2FFFFFF</color>
+    <color name="ios_action">#FF0A84FF</color>
+    <color name="ios_transparent">#00000000</color>
+
+    <!--
+        "On now" 2x1 status pill. A single neutral, see-through gray: this is a
+        status-only widget (no device names, no per-device color), so it stays
+        deliberately bland and lets the wallpaper show through. The app icon is
+        what identifies which app it is. Fixed on purpose, like the rest of the
+        widget palette, and must be resources for Glance's ColorProvider(resId).
+    -->
+    <color name="onnow_bg">#CC3A3A3C</color>
+    <color name="onnow_text">#FFEDEDF2</color>
+    <color name="onnow_text_dim">#B3EDEDF2</color>
+</resources>

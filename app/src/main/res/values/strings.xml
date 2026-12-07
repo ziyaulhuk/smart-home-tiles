@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart Home Tiles</string>
+    <string name="login_title">Amazon sign-in</string>
+
+    <string name="login_loading">Loading Amazon sign-in…</string>
+    <string name="login_page_ready">Sign in with your Amazon account. As soon as the sign-in finishes, this screen will close.</string>
+    <string name="login_network_error">Page failed to load: %1$s</string>
+    <string name="login_missing_code">Amazon returned to the app without an authorization code. Try signing in again.</string>
+    <string name="login_exchanging">Registering this device with Amazon…</string>
+    <string name="login_cookie_exchange">Exchanging the session for Alexa cookies…</string>
+    <string name="login_api_base">Looking up the regional API endpoint…</string>
+    <string name="login_success">Sign-in complete.</string>
+    <string name="login_failed">Sign-in failed: %1$s</string>
+    <string name="login_retry">Try again</string>
+
+    <string name="widget_label">Smart Home Tiles favorites</string>
+    <string name="widget_description">Toggle your favorite lights and switches straight from the home screen.</string>
+
+    <string name="onnow_widget_label">Smart Home Tiles — on now</string>
+    <string name="onnow_widget_description">A quick glance at how many of your favorites are on right now. Tap to open Smart Home Tiles.</string>
+</resources>

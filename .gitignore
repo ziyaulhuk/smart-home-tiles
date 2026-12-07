@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+**/build/
+local.properties
+
+# IDE
+.idea/
+.kotlin/
+
+# Secrets — NEVER commit these
+keystore.properties
+
+# Play Store publishing material (kept local only)
+publishing/
+
+# Misc
+classes.jar
+*.log

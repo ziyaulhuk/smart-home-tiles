@@ -1,0 +1,342 @@
+package com.ziyaulhuk.alexa.ui
+
+import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ziyaulhuk.alexa.BuildConfig
+import com.ziyaulhuk.alexa.widget.FavoritesWidgetReceiver
+import com.ziyaulhuk.alexa.widget.OnNowWidgetReceiver
+import kotlinx.coroutines.launch
+
+/** Settings tab: account, widget, and the advanced/diagnostic surface. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var userAgent by remember(state.userAgent) { mutableStateOf(state.userAgent) }
+
+    val diagnosticsSummary = buildString {
+        appendLine("Smart Home Tiles diagnostics")
+        state.session?.let { session ->
+            appendLine("marketplace=${session.marketplace.domain}")
+            appendLine("accessTokenExpires=${expiryLabel(session.accessExpiresAtEpochSeconds)}")
+            appendLine("cookies=${session.cookies.size}")
+            appendLine("csrf=${if (session.csrf.isNullOrBlank()) "missing" else "present"}")
+            appendLine("apiBase=${session.apiBase ?: "not discovered"}")
+            appendLine("userAgent=${state.userAgent}")
+        }
+        appendLine("status=${state.status}")
+        appendLine()
+        appendLine(viewModel.diagnosticText(state))
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+
+        item {
+            val session = state.session
+            if (session != null) {
+                Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Account", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Signed in · ${session.marketplace.domain}",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "Marketplace ${session.marketplace.displayName} · " +
+                                "token ${expiryLabel(session.accessExpiresAtEpochSeconds)} · " +
+                                "cookies ${session.cookies.size} · " +
+                                "CSRF ${if (session.csrf.isNullOrBlank()) "pending" else "ready"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (state.usedLegacyDiscovery) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Amazon rejected the expanded discovery query. Devices " +
+                                    "may not expose modern endpoint IDs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = viewModel::signOut, modifier = Modifier.fillMaxWidth()) {
+                            Text("Sign out")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Home-screen widget", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Show your favorites on the launcher. Favorites are managed " +
+                            "from the star on each device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PinWidgetButton(
+                        label = "Add favorites widget",
+                        subtitle = "3×4 grid of your favorite lights and switches.",
+                        receiverClass = FavoritesWidgetReceiver::class.java,
+                        context = context,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PinWidgetButton(
+                        label = "Add “On now” widget",
+                        subtitle = "2×1 pill showing how many favorites are on.",
+                        receiverClass = OnNowWidgetReceiver::class.java,
+                        context = context,
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Advanced", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+
+                    Text("API user-agent override", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = userAgent,
+                        onValueChange = { userAgent = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("User-Agent") },
+                        supportingText = {
+                            Text("Keep this current if Amazon blocks the default. Used for Alexa API calls only.")
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { viewModel.saveUserAgent(userAgent) }) {
+                        Text("Save user agent")
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(16.dp))
+
+                    Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        DiagnosticTab.entries.forEach { tab ->
+                            TextButton(onClick = { viewModel.selectDiagnosticTab(tab) }) {
+                                Text(
+                                    tab.name,
+                                    fontWeight = if (state.diagnosticTab == tab) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 340.dp)
+                            .background(Color(0xFF101613), RoundedCornerShape(8.dp))
+                            .padding(10.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                viewModel.diagnosticText(state),
+                                color = Color(0xFFD6F5E2),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipEntry(
+                                            ClipData.newPlainText(
+                                                "Smart Home Tiles diagnostics",
+                                                diagnosticsSummary,
+                                            ),
+                                        ),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text("Copy diagnostics")
+                        }
+                        OutlinedButton(
+                            onClick = viewModel::clearLogs,
+                            enabled = state.diagnosticTab == DiagnosticTab.LOG,
+                        ) {
+                            Text("Clear log")
+                        }
+                    }
+                    if (BuildConfig.DEBUG) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = viewModel::runKeystoreSelfTest) {
+                            Text("Keystore self-test (debug)")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("About", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Unofficial integration, not an Amazon product. It talks " +
+                            "directly to Amazon's Alexa smart-home API using undocumented " +
+                            "endpoints that Amazon can change at any time. Public " +
+                            "distribution requires a separate legal and policy review.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Pins the given widget to the home screen. Uses the platform pin request when
+ * the launcher supports it; otherwise falls back to manual-add guidance.
+ */
+@Composable
+private fun PinWidgetButton(
+    label: String,
+    subtitle: String,
+    receiverClass: Class<*>,
+    context: Context,
+) {
+    OutlinedButton(
+        onClick = {
+            val manager = context.getSystemService(AppWidgetManager::class.java)
+            val provider = ComponentName(context, receiverClass)
+            if (manager?.isRequestPinAppWidgetSupported == true) {
+                manager.requestPinAppWidget(provider, null, null)
+            } else {
+                Toast.makeText(
+                    context,
+                    "Long-press the home screen and choose Widgets → Smart Home Tiles.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Column(Modifier.align(Alignment.CenterVertically)) {
+            Text(label)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
