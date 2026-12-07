@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,16 +22,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +92,7 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
             if (content == null) {
                 backupMessage = "Not signed in — nothing to export."
                 backupMessageIsError = true
+                Toast.makeText(context, "Backup failed: not signed in.", Toast.LENGTH_LONG).show()
             } else {
                 val written = runCatching {
                     context.contentResolver.openOutputStream(uri)?.use {
@@ -92,11 +100,21 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                     }
                 }.isSuccess
                 backupMessage = if (written) {
-                    "Backup written. Keep the file and the password together — both are needed to restore."
+                    "Backup written. You'll need the password to restore it — " +
+                        "if you forget it, the backup can't be recovered."
                 } else {
                     "Could not write the backup file."
                 }
                 backupMessageIsError = !written
+                Toast.makeText(
+                    context,
+                    if (written) {
+                        "Backup saved. Remember the password — it's the only way to restore this file."
+                    } else {
+                        "Backup failed: could not write the file."
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
                 exportPassword = ""
             }
         }
@@ -110,7 +128,9 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
             val text = context.contentResolver.openInputStream(uri)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }
                 ?: return@runCatching null
-            (uri.lastPathSegment ?: "backup file") to text
+            // lastPathSegment is often a provider id (e.g. "document/1401");
+            // query the real file name from the content resolver instead.
+            (context.queryDisplayName(uri) ?: uri.lastPathSegment ?: "backup file") to text
         }.getOrNull()
         if (selected == null) {
             backupMessage = "Could not read the selected file."
@@ -289,11 +309,30 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                     }
                     if (importFile != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Selected: ${importFile?.first}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                importFile?.first.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = {
+                                    importFile = null
+                                    backupMessage = null
+                                },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear selected file",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -319,6 +358,11 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                                         backupMessageIsError = false
                                         importPassword = ""
                                         importFile = null
+                                        Toast.makeText(
+                                            context,
+                                            "Backup restored: session and favorites are back.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
                                     }
 
                                     is BackupManager.RestoreResult.AccountMismatch -> {
@@ -327,11 +371,21 @@ internal fun SettingsScreen(state: UiState, viewModel: MainViewModel) {
                                                 "account. Sign in to the matching account " +
                                                 "and try again."
                                         backupMessageIsError = true
+                                        Toast.makeText(
+                                            context,
+                                            "Restore failed: backup belongs to a different Amazon account.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
                                     }
 
                                     is BackupManager.RestoreResult.Failed -> {
                                         backupMessage = result.reason
                                         backupMessageIsError = true
+                                        Toast.makeText(
+                                            context,
+                                            "Restore failed: ${result.reason}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
                                     }
                                 }
                             }
@@ -528,3 +582,15 @@ private fun PinWidgetButton(
         }
     }
 }
+
+/**
+ * Resolves the human-readable file name for a content URI. SAF pickers often
+ * expose only a provider id in [Uri.lastPathSegment] (e.g. "document/1401"),
+ * so the display name is queried from the content resolver instead.
+ */
+private fun Context.queryDisplayName(uri: Uri): String? = runCatching {
+    contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (index != -1 && cursor.moveToFirst()) cursor.getString(index) else null
+    }
+}.getOrNull()
