@@ -30,8 +30,13 @@ accounts, no ads, no analytics.
 
 ## Install
 
-Download the latest **APK** from the [releases page](../../releases) and install it
-on your Android phone (Android 8.0 / API 26 or newer):
+Download the **APK** from the [releases page](../../releases) and install it on
+your Android phone (Android 8.0 / API 26 or newer):
+
+- **`latest`** — rolling release, rebuilt on every push to `main` (always the
+  newest build).
+- **`v1.0.0`, `v1.0.1`, ...** — permanent versioned releases, created whenever
+  the app's version number changes.
 
 1. Tap the APK file on your phone (or open it from a file manager).
 2. Allow "Install unknown apps" for your browser/file manager when prompted.

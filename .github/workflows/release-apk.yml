@@ -1,7 +1,9 @@
 name: Release APK
 
-# Every push to main builds the signed release APK and publishes (or updates)
-# the "latest" GitHub Release with it. Nothing else to do.
+# Every push to main builds the signed release APK and:
+#   1. updates the rolling "latest" release (always the newest build), and
+#   2. when versionName in app/build.gradle.kts is new, also publishes a
+#      permanent versioned release (v1.0.0, v1.0.1, ...).
 
 # GITHUB_TOKEN is read-only by default; creating a release needs contents:write.
 permissions:
@@ -20,9 +22,9 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 25
@@ -58,7 +60,7 @@ jobs:
           yes | "$SDKMGR" --licenses > /dev/null
           "$SDKMGR" "platform-tools" "platforms;android-37.0" "build-tools;36.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
@@ -72,13 +74,52 @@ jobs:
             || { echo "ERROR: APK is not signed with the GitHub release key (debug-keystore fallback?)"; exit 1; }
           echo "Signature OK"
 
-      - name: Publish to GitHub Releases
-        uses: softprops/action-gh-release@v2
+      - name: Read app version
+        id: version
+        run: |
+          V=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [ -z "$V" ]; then echo "ERROR: versionName not found in app/build.gradle.kts"; exit 1; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "App version: $V"
+
+      - name: Check if versioned release exists
+        id: vtag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "v${{ steps.version.outputs.name }}" > /dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update rolling "latest" release
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: Smart Home Tiles — latest build
+          make_latest: true
           body: |
             Auto-built from `main` on every push.
+
+            - Version: ${{ steps.version.outputs.name }}
+            - Commit: `${{ github.sha }}`
+            - Built: ${{ github.event.head_commit.timestamp }}
+
+            **Install:** download `app-release.apk` and open it on your Android phone
+            (Android 8.0+). Allow "Install unknown apps" when prompted.
+          files: app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish versioned release (only for a new versionName)
+        if: steps.vtag.outputs.new == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Smart Home Tiles ${{ steps.version.outputs.name }}
+          body: |
+            Version ${{ steps.version.outputs.name }}.
 
             - Commit: `${{ github.sha }}`
             - Built: ${{ github.event.head_commit.timestamp }}
@@ -86,7 +127,5 @@ jobs:
             **Install:** download `app-release.apk` and open it on your Android phone
             (Android 8.0+). Allow "Install unknown apps" when prompted.
           files: app/build/outputs/apk/release/app-release.apk
-          delete: true
-          overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
