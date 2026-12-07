@@ -3,6 +3,10 @@ name: Release APK
 # Every push to main builds the signed release APK and publishes (or updates)
 # the "latest" GitHub Release with it. Nothing else to do.
 
+# GITHUB_TOKEN is read-only by default; creating a release needs contents:write.
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
