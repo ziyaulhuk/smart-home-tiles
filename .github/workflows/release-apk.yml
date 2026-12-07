@@ -52,7 +52,7 @@ jobs:
           SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMGR" ] || SDKMGR="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null
-          "$SDKMGR" "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMGR" "platform-tools" "platforms;android-37.0" "build-tools;36.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
 
